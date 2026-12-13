@@ -33,10 +33,14 @@ impl RustampApp {
             self.cfg.eq.enabled = !on;
             changed = true;
         }
-        if c.button("eq-auto", Sheet::EqMain, (36, 119), (154, 119), (32, 12), 40.0, 18.0)
+        let auto = self.cfg.eq_auto;
+        let (n, p) = if auto { (95, 213) } else { (36, 154) };
+        if c.button("eq-auto", Sheet::EqMain, (n, 119), (p, 119), (32, 12), 40.0, 18.0)
             .clicked()
         {
-            self.notify("AUTO: presety per utwór nie są obsługiwane".into());
+            self.cfg.eq_auto = !auto;
+            self.load_track_eq();
+            self.notify(if auto { "AUTO wyłączone" } else { "AUTO włączone" }.into());
         }
         let presets = c.button(
             "eq-presets",
@@ -51,6 +55,21 @@ impl RustampApp {
             egui::ScrollArea::vertical()
                 .max_height((ui.ctx().content_rect().height() - 40.0).max(120.0))
                 .show(ui, |ui| {
+                    let track = self.eq_track.clone();
+                    if ui
+                        .add_enabled(track.is_some(), egui::Button::new("Zapisz dla tego utworu"))
+                        .clicked()
+                    {
+                        self.save_track_eq();
+                        ui.close();
+                    }
+                    if track.is_some_and(|t| self.cfg.track_eq.contains_key(&t))
+                        && ui.button("Usuń ustawienie utworu").clicked()
+                    {
+                        self.forget_track_eq();
+                        ui.close();
+                    }
+                    ui.separator();
                     for p in eq::builtin_presets() {
                         if ui.button(&p.name).clicked() {
                             self.apply_preset(&p);
@@ -103,6 +122,42 @@ impl RustampApp {
             self.engine.set_eq(&self.cfg.eq);
             self.mark_dirty();
         }
+    }
+
+    /// Called every frame: reacts to a change of the current track.
+    pub(super) fn follow_track_eq(&mut self) {
+        let track = self.current_track().map(|t| t.path.to_string_lossy().into_owned());
+        if track != self.eq_track {
+            self.eq_track = track;
+            self.load_track_eq();
+        }
+    }
+
+    fn load_track_eq(&mut self) {
+        self.eq_at_load = self.cfg.eq_normal.clone().unwrap_or_else(|| self.cfg.eq.clone());
+        self.cfg.apply_track_eq(self.eq_track.as_deref());
+        self.engine.set_eq(&self.cfg.eq);
+        self.mark_dirty();
+    }
+
+    fn save_track_eq(&mut self) {
+        let Some(track) = self.eq_track.clone() else { return };
+        self.cfg.track_eq.insert(track, self.cfg.eq.clone());
+        if self.cfg.eq_auto {
+            // The sliders were moved for this track: the next one gets what was there before.
+            self.cfg.eq_normal.get_or_insert_with(|| self.eq_at_load.clone());
+            self.notify("Zapisano korektor dla utworu".into());
+        } else {
+            self.notify("Zapisano dla utworu (włącz AUTO)".into());
+        }
+        self.mark_dirty();
+    }
+
+    fn forget_track_eq(&mut self) {
+        let Some(track) = self.eq_track.clone() else { return };
+        self.cfg.track_eq.remove(&track);
+        self.load_track_eq();
+        self.notify("Usunięto ustawienie utworu".into());
     }
 
     fn apply_preset(&mut self, p: &eq::EqPreset) {

@@ -79,6 +79,9 @@ pub struct RustampApp {
     message: Option<(String, Instant)>,
     failed_in_row: usize,
     preset_name: Option<String>,
+    /// Track the equalizer was last set up for, and the normal setting at that moment.
+    eq_track: Option<String>,
+    eq_at_load: crate::eq::EqSettings,
     /// Text of the "jump to track" box while it is open.
     jump: Option<String>,
     dirty_since: Option<Instant>,
@@ -141,6 +144,8 @@ impl RustampApp {
             message: None,
             failed_in_row: 0,
             preset_name: None,
+            eq_track: None,
+            eq_at_load: cfg.eq.clone(),
             jump: None,
             dirty_since: None,
             resizing_until: Instant::now() + Duration::from_millis(800),
@@ -575,6 +580,13 @@ impl RustampApp {
         self.mark_dirty();
     }
 
+    /// Turns a tiled player window back into a floating one of the right size (Hyprland).
+    fn make_floating(&mut self) {
+        let size = window_size(&self.cfg, self.cfg.scale);
+        crate::hypr::float(size.x.round() as u32, size.y.round() as u32);
+        self.resizing_until = Instant::now() + Duration::from_secs(1);
+    }
+
     fn toggle_eq(&mut self, ctx: &egui::Context) {
         self.cfg.show_eq = !self.cfg.show_eq;
         self.request_size(ctx, self.cfg.scale);
@@ -763,6 +775,7 @@ impl eframe::App for RustampApp {
             self.add_paths(&dropped);
         }
 
+        self.follow_track_eq();
         self.handle_keys(&ctx);
         self.handle_dialog(&ctx);
 

@@ -16,7 +16,8 @@ playlist — written in Rust.
   WMA, APE, WavPack, Musepack, AC3, DTS, AMR, TTA, DSD and others through FFmpeg.
 - **Video:** MP4, MKV, WebM, AVI, MOV, WMV, FLV, MPEG, TS, 3GP, OGV in a separate window (`F` or
   double click for fullscreen, `W` to hide or show it). Sound from video goes through the equalizer.
-- 10-band equalizer with presets, spectrum analyzer and oscilloscope.
+- 10-band equalizer with presets, spectrum analyzer and oscilloscope. **AUTO** loads the setting
+  saved for the current track (PRESETS → "Zapisz dla tego utworu"); other tracks keep your own.
 - Playlists: M3U, M3U8, PLS, XSPF.
 
 Video and the less common audio formats need **FFmpeg** (the installer adds it).
@@ -25,6 +26,9 @@ Video and the less common audio formats need **FFmpeg** (the installer adds it).
 > in software, without subtitles or a choice of audio track. Bug reports are welcome.
 
 The interface language is currently Polish.
+
+On Omarchy the window floats by default and **Super+T** switches it to a tile and back. The
+options menu (top-left corner or right click) also has "Pływające okno" to float it again.
 
 ## Install
 

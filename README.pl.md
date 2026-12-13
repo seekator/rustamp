@@ -29,7 +29,11 @@ Opcje: `--tiled` (Hyprland: nie wymuszaj pływającego okna), `--no-hypr`, `--no
   jest przezroczyste.
 - Korektor i playlistę chowasz przyciskami **EQ** / **PL** (Alt+G / Alt+E) albo ✖ na ich belce.
   Okno pływające od razu się kurczy.
-- Na Omarchy okno domyślnie pływa; **Super+T** przełącza je na kafelek i z powrotem.
+- Na Omarchy okno domyślnie pływa; **Super+T** przełącza je na kafelek i z powrotem. Do pływania
+  przywraca je też opcja **Pływające okno** w menu (lewy górny róg lub prawy przycisk myszy).
+- **AUTO** w korektorze wczytuje ustawienie zapisane dla utworu (PRESETS → „Zapisz dla tego
+  utworu”). Pozostałe utwory grają z Twoim zwykłym ustawieniem. Zmiany suwaków przy wczytanym
+  ustawieniu utworu są chwilowe, dopóki nie zapiszesz ich ponownie.
 - Przesuwanie: za belkę lub tło (albo Super + lewy przycisk). Rozmiar: róg playlisty,
   Ctrl + / Ctrl − (co pół rozmiaru), Ctrl+D (podwójny).
 

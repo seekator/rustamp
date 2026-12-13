@@ -84,9 +84,10 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn fill(&self, x: f32, y: f32, w: f32, h: f32, color: Color32) {
-        self.ui
-            .painter()
-            .rect_filled(self.rect(x, y, w, h), CornerRadius::ZERO, color);
+        // A bare mesh: egui's edge smoothing would make one-pixel dots all but disappear.
+        let mut mesh = egui::Mesh::default();
+        mesh.add_colored_rect(self.rect(x, y, w, h), color);
+        self.ui.painter().add(mesh);
     }
 
     /// Copies the `w`×`h` region at (`sx`,`sy`) of a sheet to (`x`,`y`). Skins with short sheets

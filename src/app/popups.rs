@@ -38,6 +38,10 @@ impl RustampApp {
             self.double_size(&ctx);
             ui.close();
         }
+        if crate::hypr::available() && ui.button("Pływające okno").clicked() {
+            self.make_floating();
+            ui.close();
+        }
         ui.separator();
         if ui.button("Zamknij").clicked() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

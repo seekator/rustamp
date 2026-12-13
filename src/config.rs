@@ -1,5 +1,6 @@
 //! Persistent settings stored as JSON in `$XDG_CONFIG_HOME/rustamp/config.json`.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,12 @@ pub struct Config {
     pub balance: f32,
     pub eq: EqSettings,
     pub custom_presets: Vec<EqPreset>,
+    /// AUTO button: load the equalizer setting saved for the current track.
+    pub eq_auto: bool,
+    /// Settings saved per file.
+    pub track_eq: BTreeMap<String, EqSettings>,
+    /// The listener's own setting, kept while a track's setting is in `eq`.
+    pub eq_normal: Option<EqSettings>,
     pub shuffle: bool,
     pub repeat: Repeat,
     pub vis_mode: VisMode,
@@ -53,6 +60,9 @@ impl Default for Config {
             balance: 0.0,
             eq: EqSettings::default(),
             custom_presets: Vec::new(),
+            eq_auto: false,
+            track_eq: BTreeMap::new(),
+            eq_normal: None,
             shuffle: false,
             repeat: Repeat::Off,
             vis_mode: VisMode::Spectrum,
@@ -74,6 +84,19 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Config {
+    /// Puts into `eq` what should play for `track`: its saved setting while AUTO is on,
+    /// otherwise the listener's own.
+    pub fn apply_track_eq(&mut self, track: Option<&str>) {
+        if let Some(normal) = self.eq_normal.take() {
+            self.eq = normal;
+        }
+        if self.eq_auto
+            && let Some(saved) = track.and_then(|t| self.track_eq.get(t))
+        {
+            self.eq_normal = Some(std::mem::replace(&mut self.eq, saved.clone()));
+        }
+    }
+
     pub fn load() -> Self {
         path()
             .and_then(|p| std::fs::read(p).ok())
@@ -96,5 +119,30 @@ impl Config {
             }
             Err(e) => log::warn!("cannot serialize config: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_loads_track_setting_and_gives_the_normal_one_back() {
+        let mut cfg = Config::default();
+        cfg.eq.preamp_db = 1.0;
+        let mut saved = cfg.eq.clone();
+        saved.preamp_db = 5.0;
+        cfg.track_eq.insert("a".into(), saved);
+
+        cfg.apply_track_eq(Some("a"));
+        assert_eq!(cfg.eq.preamp_db, 1.0, "AUTO is off");
+        cfg.eq_auto = true;
+        cfg.apply_track_eq(Some("a"));
+        cfg.apply_track_eq(Some("a"));
+        assert_eq!(cfg.eq.preamp_db, 5.0);
+        // Survives a restart, then another track restores the normal setting.
+        let mut cfg: Config = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        cfg.apply_track_eq(Some("b"));
+        assert_eq!((cfg.eq.preamp_db, cfg.eq_normal), (1.0, None));
     }
 }

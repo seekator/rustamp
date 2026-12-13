@@ -1,0 +1,43 @@
+[package]
+name = "rustamp"
+version = "0.3.0"
+edition = "2024"
+description = "Classic-layout audio and video player for Linux"
+license = "MIT"
+rust-version = "1.92"
+repository = "https://github.com/seekator/rustamp"
+readme = "README.md"
+keywords = ["music-player", "video-player", "winamp", "skins", "wayland"]
+categories = ["multimedia::audio"]
+publish = false
+
+[dependencies]
+anyhow = "1.0.104"
+cpal = "0.18.2"
+dirs = "7.0.0"
+# OpenGL backend: works on old GPUs, VMs and software rendering (llvmpipe); X11 + Wayland.
+eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+env_logger = "0.11.11"
+image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
+lofty = "0.25.4"
+log = "0.4.34"
+ogg = "0.9.2"
+opus-rs = { version = "0.1.37", features = ["heap"] }
+rand = "0.10.3"
+rfd = "0.18"
+rustfft = "6.4.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+symphonia = { version = "0.6.1", features = ["all"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Decoding in debug builds is too slow for real-time playback.
+[profile.dev.package."*"]
+opt-level = 2

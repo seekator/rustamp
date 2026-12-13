@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Rustamp
+GenericName=Media Player
+GenericName[pl]=Odtwarzacz multimediów
+Comment=Classic-layout audio and video player
+Comment[pl]=Klasyczny odtwarzacz muzyki i wideo
+Exec=rustamp %F
+Icon=rustamp
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;
+Keywords=music;audio;player;winamp;playlist;equalizer;video;movie;
+MimeType=audio/mpeg;audio/mp3;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-opus+ogg;audio/wav;audio/x-wav;audio/aiff;audio/x-aiff;audio/mp4;video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/3gpp;video/ogg;audio/x-ms-wma;audio/x-ape;audio/x-wavpack;audio/x-musepack;audio/ac3;audio/x-m4a;audio/aac;audio/x-matroska;audio/webm;audio/x-mpegurl;audio/mpegurl;audio/x-scpls;application/xspf+xml;inode/directory;
+StartupWMClass=rustamp

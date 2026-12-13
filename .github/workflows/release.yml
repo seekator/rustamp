@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Rust, zig and cargo-zigbuild
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          pip install --user --break-system-packages ziglang==0.14.1 cargo-zigbuild
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' | sudo tee /usr/local/bin/zig >/dev/null
+          sudo chmod +x /usr/local/bin/zig
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build tarball
+        env:
+          PKG_CONFIG_ALLOW_CROSS: '1'
+          PKG_CONFIG_PATH: /usr/lib/x86_64-linux-gnu/pkgconfig
+          RUSTFLAGS: -L /usr/lib/x86_64-linux-gnu
+        run: sh packaging/build-portable.sh
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum rustamp-*.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" rustamp-*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --generate-notes

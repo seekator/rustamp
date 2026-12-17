@@ -12,12 +12,15 @@ categories = ["multimedia::audio"]
 publish = false
 
 [dependencies]
+ab_glyph = "0.2"
 anyhow = "1.0.104"
 cpal = "0.18.2"
 dirs = "7.0.0"
 # OpenGL backend: works on old GPUs, VMs and software rendering (llvmpipe); X11 + Wayland.
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 env_logger = "0.11.11"
+# Hack, the monospace font egui already bundles, for the built-in skin's labels.
+epaint_default_fonts = "0.36.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
 lofty = "0.25.4"
 log = "0.4.34"

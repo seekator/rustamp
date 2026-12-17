@@ -1,9 +1,12 @@
 //! The built-in skin: original pixel art drawn in code, laid out like a classic 2.x skin.
 
+use std::cell::Cell;
+
+use ab_glyph::{Font, FontRef, PxScale, point};
 use image::{Rgba, RgbaImage};
 
 use crate::font;
-use crate::skin::{PlColors, Sheet, Skin};
+use crate::skin::{HIRES, PlColors, Sheet, Skin};
 
 type C = [u8; 3];
 
@@ -25,11 +28,30 @@ const GOLD: C = [216, 184, 108];
 const GOLD_DIM: C = [116, 102, 72];
 const ORANGE: C = [232, 140, 20];
 
-struct P(RgbaImage);
+/// Text left out of the pixel art, to be drawn smoothly at `HIRES` size.
+struct Label {
+    x: f32,
+    y: i32,
+    text: String,
+    color: C,
+    /// Distance between letter centres in skin pixels (5 = the pixel font's grid).
+    pitch: f32,
+    /// Where to put the middle of the word (its ink across, its capitals' height down), for
+    /// centred labels; `None` keeps the letters on the pixel font's grid from (`x`, `y`).
+    centre: Option<(f32, f32)>,
+}
+
+thread_local! {
+    /// While set, new painters record their text as labels instead of drawing it in pixels.
+    static RECORD: Cell<bool> = const { Cell::new(false) };
+}
+
+struct P(RgbaImage, Option<Vec<Label>>);
 
 impl P {
     fn new(w: u32, h: u32, c: C) -> Self {
-        P(RgbaImage::from_pixel(w, h, Rgba([c[0], c[1], c[2], 255])))
+        let labels = RECORD.with(Cell::get).then(Vec::new);
+        P(RgbaImage::from_pixel(w, h, Rgba([c[0], c[1], c[2], 255])), labels)
     }
     fn px(&mut self, x: i32, y: i32, c: C) {
         if x >= 0 && y >= 0 && (x as u32) < self.0.width() && (y as u32) < self.0.height() {
@@ -60,6 +82,25 @@ impl P {
         self.bevel(x, y, w, h, a, b);
     }
     fn text(&mut self, x: i32, y: i32, s: &str, c: C) {
+        self.text_pitch(x, y, s, c, 5.0);
+    }
+    /// Like `text`, with the smooth letters `pitch` pixels apart, for words that fill their space.
+    fn text_pitch(&mut self, x: i32, y: i32, s: &str, c: C, pitch: f32) {
+        if let Some(labels) = &mut self.1 {
+            labels.push(Label {
+                x: x as f32,
+                y,
+                text: s.to_string(),
+                color: c,
+                pitch,
+                centre: None,
+            });
+            return;
+        }
+        self.pixel_text(x, y, s, c);
+    }
+    /// Text in the 5×6 pixel font, always (the TEXT.BMP sheet must stay pixel glyphs).
+    fn pixel_text(&mut self, x: i32, y: i32, s: &str, c: C) {
         for (i, ch) in s.chars().enumerate() {
             let (base, mark) = font::deaccent(ch);
             let g = font::glyph(base);
@@ -76,9 +117,30 @@ impl P {
             }
         }
     }
-    fn text_center(&mut self, x: i32, y: i32, w: i32, s: &str, c: C) {
-        let tw = s.chars().count() as i32 * 5 - 1;
-        self.text(x + (w - tw + 1) / 2, y, s, c);
+    /// Text centred in the `w` pixels from `x`, its 6-pixel-high capitals centred on `cy`.
+    fn text_center(&mut self, x: i32, cy: f32, w: i32, s: &str, c: C) {
+        let n = s.chars().count() as i32;
+        let tw = n * 5 - 1;
+        if let Some(labels) = &mut self.1 {
+            // Smooth letters are wider than the pixel ones: a word that nearly fills its space
+            // (MISC, LIST, OPTS on 22-pixel buttons) gets its letters closer together.
+            let pitch = if n > 1 && tw + 4 > w {
+                ((w - 4) as f32 / n as f32).min(5.0)
+            } else {
+                5.0
+            };
+            let centre = Some((x as f32 + w as f32 / 2.0, cy));
+            labels.push(Label {
+                x: x as f32,
+                y: 0,
+                text: s.to_string(),
+                color: c,
+                pitch,
+                centre,
+            });
+            return;
+        }
+        self.text(x + (w - tw + 1) / 2, (cy - 3.0).floor() as i32, s, c);
     }
     /// Small picture from strings; `#` pixels get colour `c`.
     fn art(&mut self, x: i32, y: i32, rows: &[&str], c: C) {
@@ -112,7 +174,7 @@ impl P {
                 self.fill(a, y + yy + 1, b - a, 1, EDGE_LO);
             }
         }
-        self.text(tx + 4, y + 4, title, if active { BTN_HI } else { LABEL });
+        self.text_center(x, y as f32 + 7.0, w, title, if active { BTN_HI } else { LABEL });
     }
 }
 
@@ -178,6 +240,9 @@ fn titlebar_sheet() -> P {
     for (i, ch) in ["O", "A", "I", "D", "V"].iter().enumerate() {
         p.text(306, 3 + i as i32 * 8, ch, LABEL);
     }
+    // Lit A, shown while the player stays on top.
+    p.fill(312, 10, 8, 8, FACE_DARK);
+    p.text(314, 11, "A", GREEN);
     p
 }
 
@@ -309,7 +374,7 @@ fn text_sheet() -> P {
     let mut p = P::new(155, 18, BLACK);
     for (row, chars) in TEXT_ROWS.iter().enumerate() {
         for (i, ch) in chars.chars().enumerate() {
-            p.text(i as i32 * 5, row as i32 * 6, &ch.to_string(), GREEN);
+            p.pixel_text(i as i32 * 5, row as i32 * 6, &ch.to_string(), GREEN);
         }
     }
     p
@@ -342,7 +407,8 @@ fn monoster_sheet() -> P {
     let mut p = P::new(56, 24, FACE);
     for (y, c) in [(0, GREEN), (12, GOLD_DIM)] {
         p.fill(0, y, 56, 12, [56, 56, 87]);
-        p.text(0, y + 3, "STEREO", c);
+        // 29 pixels for six letters: the smooth "O" needs a slightly tighter fit.
+        p.text_pitch(0, y + 3, "STEREO", c, 4.7);
         p.text(31, y + 3, "MONO", c);
     }
     p
@@ -368,7 +434,7 @@ fn shufrep_sheet() -> P {
         let o = down as i32;
         let led = if on { GREEN } else { BTN_LO };
         p.fill(x + 3 + o, y + h / 2 - 1 + o, 2, 3, led);
-        p.text_center(x + 4 + o, y + (h - 6) / 2 + o, w - 4, label, INK);
+        p.text_center(x + 4 + o, (y + o) as f32 + h as f32 / 2.0, w - 4, label, INK);
     };
     for (i, (on, down)) in [(false, false), (false, true), (true, false), (true, true)]
         .iter()
@@ -395,9 +461,10 @@ fn eqmain_sheet() -> P {
     p.text(42, 41, "+12", LABEL);
     p.text(47, 65, "0", LABEL);
     p.text(42, 93, "-12", LABEL);
-    p.text_center(9, 105, 37, "PREAMP", LABEL);
+    p.text_center(9, 108.0, 37, "PREAMP", LABEL);
     for (i, l) in crate::eq::LABELS.iter().enumerate() {
-        p.text_center(78 + i as i32 * 18, 105, 14, l, LABEL);
+        // Centred under the 14-pixel slider, in the 18 pixels from column to column.
+        p.text_center(76 + i as i32 * 18, 108.0, 18, l, LABEL);
     }
     // Close button.
     for (y, down) in [(116, false), (125, true)] {
@@ -412,7 +479,7 @@ fn eqmain_sheet() -> P {
         for (x, w, label) in [(ox, 26, "ON"), (ax, 32, "AUTO")] {
             p.button(x, 119, w, 12, *down);
             p.fill(x + 3, 124, 2, 3, if *on { GREEN } else { BTN_LO });
-            p.text_center(x + 4, 122, w - 4, label, INK);
+            p.text_center(x + 4, 125.0, w - 4, label, INK);
         }
     }
     // 28 slider backgrounds, 14 per row.
@@ -433,7 +500,7 @@ fn eqmain_sheet() -> P {
     }
     for (y, down) in [(164, false), (176, true)] {
         p.button(224, y, 44, 12, down);
-        p.text_center(224, y + 3, 44, "PRESETS", INK);
+        p.text_center(224, y as f32 + 6.0, 44, "PRESETS", INK);
     }
     // Graph background, line colours and preamp line.
     p.fill(0, 294, 113, 19, BLACK);
@@ -464,7 +531,13 @@ fn pledit_sheet() -> P {
         p.fill(0, y, 1, 20, FACE_LIGHT);
         p.fill(177, y, 1, 20, EDGE_LO);
         p.fill(30, y + 5, 92, 11, FACE_DARK);
-        p.text_center(26, y + 7, 100, "RUSTAMP PLAYLIST", if active { BTN_HI } else { LABEL });
+        p.text_center(
+            26,
+            y as f32 + 10.0,
+            100,
+            "RUSTAMP PLAYLIST",
+            if active { BTN_HI } else { LABEL },
+        );
         // Close button inside the right corner.
         p.fill(165, y + 3, 13, 10, FACE_DARK);
         p.button(167, y + 3, 9, 9, false);
@@ -488,7 +561,7 @@ fn pledit_sheet() -> P {
     for (i, label) in ["ADD", "REM", "SEL", "MISC"].iter().enumerate() {
         let x = 14 + i as i32 * 29;
         p.button(x, 80, 22, 18, false);
-        p.text_center(x, 86, 22, label, INK);
+        p.text_center(x, 89.0, 22, label, INK);
     }
     let rx = 126;
     p.sunken(rx + 7, 82, 88, 8, BLACK);
@@ -506,8 +579,8 @@ fn pledit_sheet() -> P {
         p.art(rx + 7 + i as i32 * 9, 97, art, BTN);
     }
     p.button(rx + 106, 80, 22, 18, false);
-    p.text_center(rx + 106, 83, 22, "LIST", INK);
-    p.text_center(rx + 106, 90, 22, "OPTS", INK);
+    p.text_center(rx + 106, 85.5, 22, "LIST", INK);
+    p.text_center(rx + 106, 92.5, 22, "OPTS", INK);
     for i in 0..3 {
         for j in 0..=i {
             p.px(rx + 146 - j * 3, 106 - (i - j) * 3, BTN_HI);
@@ -521,28 +594,100 @@ fn pledit_sheet() -> P {
     p
 }
 
-pub fn build() -> Skin {
-    let sheets = Sheet::ALL
-        .iter()
-        .map(|s| {
-            match s {
-                Sheet::Main => main_sheet(),
-                Sheet::Titlebar => titlebar_sheet(),
-                Sheet::CButtons => cbuttons_sheet(),
-                Sheet::Numbers => numbers_sheet(),
-                Sheet::PlayPaus => playpaus_sheet(),
-                Sheet::Text => text_sheet(),
-                Sheet::Volume => slider_sheet(68, 0, false),
-                Sheet::Balance => slider_sheet(38, 9, true),
-                Sheet::MonoSter => monoster_sheet(),
-                Sheet::PosBar => posbar_sheet(),
-                Sheet::ShufRep => shufrep_sheet(),
-                Sheet::EqMain => eqmain_sheet(),
-                Sheet::PlEdit => pledit_sheet(),
+/// Draws `p` `HIRES` times larger, its recorded labels in a smooth font on the same 5×6 grid.
+fn smooth(p: P) -> RgbaImage {
+    let k = HIRES;
+    let (w, h) = (p.0.width(), p.0.height());
+    let mut big = image::imageops::resize(&p.0, w * k, h * k, image::imageops::FilterType::Nearest);
+    let font = FontRef::try_from_slice(epaint_default_fonts::HACK_REGULAR).expect("bundled font");
+    // Size the font so its capitals fill the 6-pixel cell height of the pixel font.
+    let cap = font
+        .outline(font.glyph_id('H'))
+        .map(|o| (o.bounds.max.y - o.bounds.min.y).abs() / font.units_per_em().unwrap_or(2048.0))
+        .unwrap_or(0.73);
+    let scale = PxScale::from(6.0 * k as f32 * 0.96 / cap);
+    let kf = k as f32;
+    // Where a capital's ink really sits around the baseline, as drawn (anti-aliased edges included).
+    let (cap_top, cap_bottom) = font
+        .outline_glyph(font.glyph_id('H').with_scale_and_position(scale, point(0.0, 0.0)))
+        .map(|o| (o.px_bounds().min.y, o.px_bounds().max.y))
+        .unwrap_or((-cap * scale.y, 0.0));
+    for l in p.1.unwrap_or_default() {
+        // Lay the word out on its pitch, each letter's ink centred in its cell.
+        let baseline = match l.centre {
+            Some((_, cy)) => cy * kf - (cap_top + cap_bottom) / 2.0,
+            None => (l.y as f32 + 6.0) * kf,
+        };
+        let mut glyphs = Vec::new();
+        for (i, ch) in l.text.chars().enumerate() {
+            let glyph = font.glyph_id(ch).with_scale_and_position(scale, point(0.0, baseline));
+            let Some(outline) = font.outline_glyph(glyph) else {
+                continue;
+            };
+            let b = outline.px_bounds();
+            let cell = (i as f32 * l.pitch + 2.5) * kf;
+            let left = (cell - (b.min.x + b.max.x) / 2.0).round() as i32 + b.min.x as i32;
+            glyphs.push((outline, left));
+        }
+        // Centred labels: shift the whole word so its ink is centred on the point.
+        let shift = match l.centre {
+            Some((cx, _)) if !glyphs.is_empty() => {
+                let min = glyphs.iter().map(|(_, left)| *left).min().unwrap_or(0);
+                let max = glyphs
+                    .iter()
+                    .map(|(o, left)| left + o.px_bounds().width() as i32 + 1)
+                    .max()
+                    .unwrap_or(0);
+                (cx * kf - (min + max) as f32 / 2.0).round() as i32
             }
-            .0
+            _ => (l.x * kf).round() as i32,
+        };
+        for (outline, left) in glyphs {
+            let top = outline.px_bounds().min.y as i32;
+            // Two passes a hi-res pixel apart: a touch of weight, like the pixel font's strokes.
+            for bold in 0..2 {
+                outline.draw(|gx, gy, cov| {
+                    let (x, y) = (shift + left + gx as i32 + bold, top + gy as i32);
+                    if x < 0 || y < 0 || x as u32 >= big.width() || y as u32 >= big.height() {
+                        return;
+                    }
+                    let px = big.get_pixel_mut(x as u32, y as u32);
+                    for c in 0..3 {
+                        px.0[c] = (px.0[c] as f32 + (l.color[c] as f32 - px.0[c] as f32) * cov) as u8;
+                    }
+                });
+            }
+        }
+    }
+    big
+}
+
+fn paint_all() -> Vec<P> {
+    Sheet::ALL
+        .iter()
+        .map(|s| match s {
+            Sheet::Main => main_sheet(),
+            Sheet::Titlebar => titlebar_sheet(),
+            Sheet::CButtons => cbuttons_sheet(),
+            Sheet::Numbers => numbers_sheet(),
+            Sheet::PlayPaus => playpaus_sheet(),
+            Sheet::Text => text_sheet(),
+            Sheet::Volume => slider_sheet(68, 0, false),
+            Sheet::Balance => slider_sheet(38, 9, true),
+            Sheet::MonoSter => monoster_sheet(),
+            Sheet::PosBar => posbar_sheet(),
+            Sheet::ShufRep => shufrep_sheet(),
+            Sheet::EqMain => eqmain_sheet(),
+            Sheet::PlEdit => pledit_sheet(),
         })
-        .collect();
+        .collect()
+}
+
+pub fn build() -> Skin {
+    let sheets = paint_all().into_iter().map(|p| p.0).collect();
+    RECORD.with(|r| r.set(true));
+    let hires = paint_all().into_iter().map(|p| Some(smooth(p))).collect();
+    RECORD.with(|r| r.set(false));
     let mut vis = [[0, 0, 0]; 24];
     vis[1] = [24, 33, 41];
     for i in 0..16 {
@@ -554,6 +699,7 @@ pub fn build() -> Skin {
     vis[23] = [150, 150, 150];
     Skin {
         sheets,
+        hires,
         vis,
         pl: PlColors {
             normal: GREEN,
@@ -561,5 +707,91 @@ pub fn build() -> Skin {
             normal_bg: BLACK,
             selected_bg: [0, 0, 198],
         },
+    }
+}
+
+#[cfg(test)]
+mod centring {
+    use super::*;
+
+    /// (sheet, x, y, w, h, label): areas where a label should sit in the middle, in skin pixels.
+    /// For buttons with an LED the area is the space right of the LED.
+    fn boxes() -> Vec<(Sheet, f32, f32, f32, f32, &'static str)> {
+        let mut v = vec![
+            (Sheet::Titlebar, 27.0, 0.0, 275.0, 14.0, "RUSTAMP title"),
+            (Sheet::EqMain, 0.0, 134.0, 275.0, 14.0, "EQUALIZER title"),
+            (Sheet::EqMain, 224.0, 164.0, 44.0, 12.0, "PRESETS"),
+            (Sheet::EqMain, 15.0, 119.0, 20.0, 12.0, "ON"),
+            (Sheet::EqMain, 41.0, 119.0, 26.0, 12.0, "AUTO"),
+            (Sheet::ShufRep, 5.0, 0.0, 22.0, 15.0, "REP"),
+            (Sheet::ShufRep, 33.0, 0.0, 41.0, 15.0, "SHUFFLE"),
+            (Sheet::ShufRep, 5.0, 61.0, 17.0, 12.0, "EQ"),
+            (Sheet::ShufRep, 28.0, 61.0, 17.0, 12.0, "PL"),
+            (Sheet::PlEdit, 26.0, 0.0, 100.0, 20.0, "PLAYLIST title"),
+            // LIST is the upper of two lines: its band is centred on 85.5.
+            (Sheet::PlEdit, 232.0, 80.0, 22.0, 11.0, "LIST"),
+        ];
+        for (i, l) in ["ADD", "REM", "SEL", "MISC"].iter().enumerate() {
+            v.push((Sheet::PlEdit, 14.0 + i as f32 * 29.0, 80.0, 22.0, 18.0, l));
+        }
+        v
+    }
+
+    /// Offset of the lettering's centre from the area's centre, in skin pixels.
+    pub fn offsets() -> Vec<(&'static str, f32, f32)> {
+        RECORD.with(|r| r.set(true));
+        let plain: Vec<RgbaImage> = paint_all()
+            .into_iter()
+            .map(|p| {
+                image::imageops::resize(
+                    &p.0,
+                    p.0.width() * HIRES,
+                    p.0.height() * HIRES,
+                    image::imageops::FilterType::Nearest,
+                )
+            })
+            .collect();
+        let lettered: Vec<RgbaImage> = paint_all().into_iter().map(smooth).collect();
+        RECORD.with(|r| r.set(false));
+        let k = HIRES as f32;
+        // Height of capitals as drawn, from a word without descenders (the RUSTAMP title).
+        let cap_ink = {
+            let (a, b) = (&plain[Sheet::Titlebar as usize], &lettered[Sheet::Titlebar as usize]);
+            let rows: Vec<u32> = (0..(14.0 * k) as u32)
+                .filter(|&yy| {
+                    ((27.0 * k) as u32..(302.0 * k) as u32).any(|xx| a.get_pixel(xx, yy) != b.get_pixel(xx, yy))
+                })
+                .collect();
+            (rows.last().unwrap() + 1 - rows[0]) as f32 / k
+        };
+        boxes()
+            .into_iter()
+            .map(|(sheet, x, y, w, h, name)| {
+                let (a, b) = (&plain[sheet as usize], &lettered[sheet as usize]);
+                let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+                for yy in (y * k) as u32..((y + h) * k) as u32 {
+                    for xx in (x * k) as u32..((x + w) * k) as u32 {
+                        let (p, q) = (a.get_pixel(xx, yy).0, b.get_pixel(xx, yy).0);
+                        if (0..3).any(|c| (p[c] as i32 - q[c] as i32).abs() > 40) {
+                            (x0, y0, x1, y1) = (x0.min(xx), y0.min(yy), x1.max(xx + 1), y1.max(yy + 1));
+                        }
+                    }
+                }
+                let dx = (x0 + x1) as f32 / 2.0 / k - (x + w / 2.0);
+                // Down: the capitals' top edge (a Q's tail does not count) against where it belongs.
+                let dy = (y0 as f32 / k + cap_ink / 2.0) - (y + h / 2.0);
+                (name, dx, dy)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn labels_are_centred() {
+        let mut worst = 0.0f32;
+        for (name, dx, dy) in offsets() {
+            eprintln!("{name:16} dx {dx:+.2}  dy {dy:+.2}");
+            worst = worst.max(dx.abs()).max(dy.abs());
+        }
+        assert!(worst <= 0.3, "a label is {worst:.2} skin pixels off centre");
     }
 }

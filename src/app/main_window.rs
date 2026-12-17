@@ -1,6 +1,6 @@
 //! The 275×116 main window.
 
-use eframe::egui::{self, Sense, ViewportCommand};
+use eframe::egui::{self, Color32, Sense, ViewportCommand};
 
 use super::canvas::Canvas;
 use super::{DialogAction, PANE, RustampApp, WIDTH, fmt_time};
@@ -51,19 +51,42 @@ impl RustampApp {
         c.sprite(Sheet::Titlebar, (304, 0, 8, 43), 10.0, 22.0);
         let o = c.hit("clutter-o", 10.0, 25.0, 8.0, 8.0, Sense::click());
         egui::Popup::menu(&o).show(|ui| self.options_menu(ui));
-        if c.hit("clutter-i", 10.0, 41.0, 8.0, 8.0, Sense::click()).clicked()
-            && let Some(t) = self.current_track()
+        let on_top = self.cfg.always_on_top;
+        if on_top {
+            if c.tex.builtin[Sheet::Titlebar as usize] {
+                c.sprite(Sheet::Titlebar, (312, 10, 8, 8), 10.0, 32.0);
+            } else {
+                // Classic skins have no lit A of the built-in kind: a soft highlight instead.
+                c.fill(10.0, 32.0, 8.0, 8.0, Color32::from_rgba_unmultiplied(0, 232, 0, 70));
+            }
+        }
+        let tip = if on_top {
+            "Always on top: on (Ctrl+T)"
+        } else {
+            "Always on top: off (Ctrl+T)"
+        };
+        if c.hit("clutter-a", 10.0, 33.0, 8.0, 8.0, Sense::click())
+            .on_hover_text(tip)
+            .clicked()
         {
-            let info = t.path.display().to_string();
-            self.notify(info);
+            self.toggle_always_on_top(&ctx);
+        }
+        if c.hit("clutter-i", 10.0, 41.0, 8.0, 8.0, Sense::click())
+            .on_hover_text("File info")
+            .clicked()
+        {
+            self.info_open = !self.info_open;
         }
         if c.hit("clutter-d", 10.0, 49.0, 8.0, 8.0, Sense::click())
-            .on_hover_text("Podwójny rozmiar (Ctrl+D)")
+            .on_hover_text("Double size (Ctrl+D)")
             .clicked()
         {
             self.double_size(&ctx);
         }
-        if c.hit("clutter-v", 10.0, 57.0, 8.0, 8.0, Sense::click()).clicked() {
+        if c.hit("clutter-v", 10.0, 57.0, 8.0, 8.0, Sense::click())
+            .on_hover_text("Visualization: spectrum, oscilloscope or off")
+            .clicked()
+        {
             self.cycle_vis();
         }
 
@@ -158,14 +181,14 @@ impl RustampApp {
         // --- EQ / PL buttons ----------------------------------------------------------------------
         let y = if self.cfg.show_eq { 73 } else { 61 };
         if c.button("eq", Sheet::ShufRep, (0, y), (46, y), (23, 12), 219.0, 58.0)
-            .on_hover_text("Korektor (Alt+G)")
+            .on_hover_text("Equalizer (Alt+G)")
             .clicked()
         {
             self.toggle_eq(&ctx);
         }
         let y = if self.cfg.show_playlist { 73 } else { 61 };
         if c.button("pl", Sheet::ShufRep, (23, y), (69, y), (23, 12), 242.0, 58.0)
-            .on_hover_text("Playlista (Alt+E)")
+            .on_hover_text("Playlist (Alt+E)")
             .clicked()
         {
             self.toggle_playlist(&ctx);
@@ -218,7 +241,7 @@ impl RustampApp {
         // --- Shuffle / repeat ----------------------------------------------------------------
         let y = if self.cfg.shuffle { 30 } else { 0 };
         if c.button("shuffle", Sheet::ShufRep, (28, y), (28, y + 15), (47, 15), 164.0, 89.0)
-            .on_hover_text("Losowo (S)")
+            .on_hover_text("Shuffle (S)")
             .clicked()
         {
             self.cfg.shuffle = !self.cfg.shuffle;
@@ -226,9 +249,9 @@ impl RustampApp {
         }
         let y = if self.cfg.repeat != Repeat::Off { 30 } else { 0 };
         let tip = match self.cfg.repeat {
-            Repeat::Off => "Powtarzanie: wyłączone (R)",
-            Repeat::All => "Powtarzanie: cała lista (R)",
-            Repeat::One => "Powtarzanie: jeden utwór (R)",
+            Repeat::Off => "Repeat: off (R)",
+            Repeat::All => "Repeat: whole list (R)",
+            Repeat::One => "Repeat: one track (R)",
         };
         if c.button("repeat", Sheet::ShufRep, (0, y), (0, y + 15), (28, 15), 210.0, 89.0)
             .on_hover_text(tip)
@@ -238,12 +261,38 @@ impl RustampApp {
         }
     }
 
+    pub(super) fn toggle_always_on_top(&mut self, ctx: &egui::Context) {
+        self.cfg.always_on_top = !self.cfg.always_on_top;
+        let level = if self.cfg.always_on_top {
+            egui::WindowLevel::AlwaysOnTop
+        } else {
+            egui::WindowLevel::Normal
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+        self.notify(
+            if self.cfg.always_on_top {
+                "Always on top: on"
+            } else {
+                "Always on top: off"
+            }
+            .into(),
+        );
+        self.mark_dirty();
+    }
+
     fn cycle_vis(&mut self) {
         self.cfg.vis_mode = match self.cfg.vis_mode {
             VisMode::Spectrum => VisMode::Oscilloscope,
             VisMode::Oscilloscope => VisMode::Off,
             VisMode::Off => VisMode::Spectrum,
         };
+        // While stopped the display is empty in every mode: say what was chosen.
+        let name = match self.cfg.vis_mode {
+            VisMode::Spectrum => "spectrum",
+            VisMode::Oscilloscope => "oscilloscope",
+            VisMode::Off => "off",
+        };
+        self.notify(format!("Visualization: {name}"));
         self.mark_dirty();
     }
 
@@ -319,7 +368,7 @@ impl RustampApp {
         let text = if let Some(f) = self.seek_drag {
             let d = status.duration.unwrap_or(0.0);
             format!(
-                "Przewiń: {}/{} ({}%)",
+                "Seek: {}/{} ({}%)",
                 fmt_time(f as f64 * d),
                 fmt_time(d),
                 (f * 100.0) as u32

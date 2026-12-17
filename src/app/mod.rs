@@ -84,6 +84,8 @@ pub struct RustampApp {
     eq_at_load: crate::eq::EqSettings,
     /// Text of the "jump to track" box while it is open.
     jump: Option<String>,
+    /// Clutterbar I: the file info window is open.
+    info_open: bool,
     dirty_since: Option<Instant>,
     /// Until then a resize request is pending and the window size is not yet meaningful.
     resizing_until: Instant,
@@ -114,7 +116,7 @@ impl RustampApp {
         let mut skin_error = None;
         let skin = match &cfg.skin {
             Some(p) => Skin::load(p).unwrap_or_else(|e| {
-                skin_error = Some(format!("Skórka: {e:#}"));
+                skin_error = Some(format!("Skin: {e:#}"));
                 crate::skin_default::build()
             }),
             None => crate::skin_default::build(),
@@ -147,6 +149,7 @@ impl RustampApp {
             eq_track: None,
             eq_at_load: cfg.eq.clone(),
             jump: None,
+            info_open: false,
             dirty_since: None,
             resizing_until: Instant::now() + Duration::from_millis(800),
             cfg,
@@ -205,7 +208,7 @@ impl RustampApp {
         let tracks: Vec<Track> = paths.iter().flat_map(|p| playlist::expand_path(p)).collect();
         let n = tracks.len();
         self.add_tracks(tracks);
-        self.notify(format!("Dodano utworów: {n}"));
+        self.notify(format!("Tracks added: {n}"));
     }
 
     fn clear_playlist(&mut self) {
@@ -239,7 +242,7 @@ impl RustampApp {
         let before = self.entries.len();
         self.entries.retain(|e| e.track.path.exists());
         let removed = before - self.entries.len();
-        self.notify(format!("Usunięto brakujących: {removed}"));
+        self.notify(format!("Missing removed: {removed}"));
         self.mark_dirty();
     }
 
@@ -472,28 +475,28 @@ impl RustampApp {
             }
             let picked: Vec<PathBuf> = match action {
                 DialogAction::AddFiles => d
-                    .set_title("Dodaj pliki")
-                    .add_filter("Muzyka i wideo", &playlist::media_extensions())
-                    .add_filter("Playlisty", PLAYLIST_EXTENSIONS)
+                    .set_title("Add files")
+                    .add_filter("Music and video", &playlist::media_extensions())
+                    .add_filter("Playlists", PLAYLIST_EXTENSIONS)
                     .pick_files()
                     .unwrap_or_default(),
-                DialogAction::AddFolder => d.set_title("Dodaj folder").pick_folder().into_iter().collect(),
+                DialogAction::AddFolder => d.set_title("Add folder").pick_folder().into_iter().collect(),
                 DialogAction::Import => d
-                    .set_title("Wczytaj playlistę")
-                    .add_filter("Playlisty", PLAYLIST_EXTENSIONS)
+                    .set_title("Load playlist")
+                    .add_filter("Playlists", PLAYLIST_EXTENSIONS)
                     .pick_file()
                     .into_iter()
                     .collect(),
                 DialogAction::Export => d
-                    .set_title("Zapisz playlistę")
+                    .set_title("Save playlist")
                     .set_file_name("playlist.m3u8")
-                    .add_filter("Playlisty", PLAYLIST_EXTENSIONS)
+                    .add_filter("Playlists", PLAYLIST_EXTENSIONS)
                     .save_file()
                     .into_iter()
                     .collect(),
                 DialogAction::LoadSkin => d
-                    .set_title("Wczytaj skórkę")
-                    .add_filter("Skórki Winampa", &["wsz", "zip"])
+                    .set_title("Load skin")
+                    .add_filter("Winamp skins", &["wsz", "zip"])
                     .pick_file()
                     .into_iter()
                     .collect(),
@@ -521,13 +524,13 @@ impl RustampApp {
                     self.clear_playlist();
                     self.add_tracks(tracks);
                 }
-                Err(e) => self.notify(format!("Błąd: {e:#}")),
+                Err(e) => self.notify(format!("Error: {e:#}")),
             },
             DialogAction::Export => {
                 let tracks: Vec<Track> = self.entries.iter().map(|e| e.track.clone()).collect();
                 match playlist::export(first, &tracks) {
-                    Ok(p) => self.notify(format!("Zapisano {}", p.display())),
-                    Err(e) => self.notify(format!("Błąd: {e:#}")),
+                    Ok(p) => self.notify(format!("Saved {}", p.display())),
+                    Err(e) => self.notify(format!("Error: {e:#}")),
                 }
             }
             DialogAction::LoadSkin => self.set_skin(ctx, Some(first.clone())),
@@ -538,7 +541,7 @@ impl RustampApp {
         let skin = match &path {
             Some(p) => match Skin::load(p) {
                 Ok(s) => s,
-                Err(e) => return self.notify(format!("Skórka: {e:#}")),
+                Err(e) => return self.notify(format!("Skin: {e:#}")),
             },
             None => crate::skin_default::build(),
         };
@@ -598,7 +601,7 @@ impl RustampApp {
     }
 
     fn double_size(&mut self, ctx: &egui::Context) {
-        let s = if self.cfg.scale < 1.75 { 2.0 } else { 1.0 };
+        let s = if self.cfg.scale < 1.9 { 2.5 } else { 1.25 };
         self.request_size(ctx, s);
     }
 
@@ -641,10 +644,11 @@ impl RustampApp {
                 Key::J => self.jump = Some(String::new()),
                 Key::W => self.toggle_video(),
                 Key::D if mods.ctrl => self.double_size(ctx),
+                Key::T if mods.ctrl => self.toggle_always_on_top(ctx),
                 Key::G if mods.alt => self.toggle_eq(ctx),
                 Key::E if mods.alt => self.toggle_playlist(ctx),
-                Key::Plus | Key::Equals if mods.ctrl => self.request_size(ctx, (self.cfg.scale + 0.5).min(4.0)),
-                Key::Minus if mods.ctrl => self.request_size(ctx, (self.cfg.scale - 0.5).max(1.0)),
+                Key::Plus | Key::Equals if mods.ctrl => self.request_size(ctx, (self.cfg.scale + 0.25).min(4.0)),
+                Key::Minus if mods.ctrl => self.request_size(ctx, (self.cfg.scale - 0.25).max(1.0)),
                 Key::A if mods.ctrl => self.selected = self.entries.iter().map(|e| e.id).collect(),
                 Key::ArrowLeft => self.seek_relative(-5.0),
                 Key::ArrowRight => self.seek_relative(5.0),
@@ -752,7 +756,7 @@ impl eframe::App for RustampApp {
         if let Some(err) = self.engine.take_error() {
             // A sound device problem would repeat for every track: do not skip through the list.
             let global = err.starts_with("audio output");
-            self.notify(format!("Błąd: {err}"));
+            self.notify(format!("Error: {err}"));
             self.failed_in_row += 1;
             // Skip unplayable files, but never loop forever over a broken playlist.
             if !global && self.failed_in_row < self.entries.len().min(20) {

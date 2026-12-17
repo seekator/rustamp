@@ -33,7 +33,7 @@ Keys: Z prev · X play · C pause · V stop · B next · ←/→ seek · ↑/↓
       L add files · Shift+L add folder · Ctrl+L load playlist · Ctrl+S save playlist
       S shuffle · R repeat · Del remove · Ctrl+↑/↓ move selection · Enter play selected
       J jump to track · W video window · F fullscreen · Alt+G equalizer · Alt+E playlist · Ctrl+D double size
-      Ctrl +/- resize · Alt+S load skin
+      Ctrl +/- resize · Alt+S load skin · Ctrl+T always on top
 ";
 
 fn main() -> eframe::Result<()> {
@@ -83,10 +83,16 @@ fn main() -> eframe::Result<()> {
         cfg.skin = skin;
     }
     if !cfg.scale.is_finite() || !(0.5..=8.0).contains(&cfg.scale) {
-        cfg.scale = 1.0;
+        cfg.scale = 1.25;
     }
+    let level = if cfg.always_on_top {
+        eframe::egui::WindowLevel::AlwaysOnTop
+    } else {
+        eframe::egui::WindowLevel::Normal
+    };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
+            .with_window_level(level)
             .with_title("Rustamp")
             .with_app_id("rustamp")
             .with_decorations(false)

@@ -70,9 +70,15 @@ pub struct PlColors {
     pub selected_bg: [u8; 3],
 }
 
+/// Hi-res sheets are this many times larger than the skin's own pixels.
+pub const HIRES: u32 = 4;
+
 pub struct Skin {
     /// Indexed by `Sheet as usize`.
     pub sheets: Vec<RgbaImage>,
+    /// `HIRES`-times larger versions of `sheets` with smooth lettering, where the built-in skin
+    /// provides one; `None` for sheets that come from a loaded `.wsz`.
+    pub hires: Vec<Option<RgbaImage>>,
     /// 0 background, 1 grid dots, 2..=17 spectrum (top to bottom), 18..=22 scope, 23 peaks.
     pub vis: [[u8; 3]; 24],
     pub pl: PlColors,
@@ -109,6 +115,7 @@ impl Skin {
                         nums_ex = Some(img);
                     } else if let Some(s) = Sheet::ALL.iter().find(|s| s.file_name() == stem) {
                         skin.sheets[*s as usize] = img;
+                        skin.hires[*s as usize] = None;
                         loaded[*s as usize] = true;
                     }
                 }
@@ -122,11 +129,13 @@ impl Skin {
         }
         if let Some(img) = nums_ex {
             skin.sheets[Sheet::Numbers as usize] = img;
+            skin.hires[Sheet::Numbers as usize] = None;
         }
         // Many old skins have only volume.bmp and reuse it for balance.
         if !loaded[Sheet::Balance as usize] && loaded[Sheet::Volume as usize] {
             let v = skin.sheets[Sheet::Volume as usize].clone();
             skin.sheets[Sheet::Balance as usize] = v;
+            skin.hires[Sheet::Balance as usize] = None;
         }
         Ok(skin)
     }

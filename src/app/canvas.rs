@@ -1,22 +1,28 @@
 //! Drawing in skin pixel coordinates.
 
 use eframe::egui::{
-    self, Align2, Color32, ColorImage, CornerRadius, FontId, Id, Pos2, Rect, Response, Sense, TextureHandle,
-    TextureOptions, Ui, pos2, vec2,
+    self, Align2, Color32, ColorImage, FontId, Id, Pos2, Rect, Response, Sense, TextureHandle, TextureOptions, Ui,
+    pos2, vec2,
 };
 
-use crate::font;
 use crate::skin::{PlColors, Sheet, Skin};
-use crate::skin_default::TEXT_ROWS;
+
+/// Sheets are uploaded this many times larger (nearest neighbour) and drawn with linear filtering:
+/// pixel edges stay sharp, and fractional scales such as 1.25 come out even instead of lopsided.
+const UPSCALE: u32 = crate::skin::HIRES;
 
 pub struct Textures {
     sheets: Vec<TextureHandle>,
+    /// Size of each sheet in skin pixels (the textures themselves are `UPSCALE` times larger).
+    sizes: Vec<[u32; 2]>,
     pub vis: [Color32; 24],
     pub pl: PlColors,
     /// Colour of the skin's bitmap font, used for the diacritic marks it does not have.
     text_color: Color32,
     pub eq_line: Vec<Color32>,
     pub numbers_extended: bool,
+    /// Sheets drawn by the built-in skin (which has extra sprites, such as a lit clutterbar A).
+    pub builtin: Vec<bool>,
 }
 
 pub fn rgb(c: [u8; 3]) -> Color32 {
@@ -44,18 +50,31 @@ impl Textures {
             })
             .collect();
         let numbers_extended = skin.sheets[Sheet::Numbers as usize].width() >= 108;
+        let builtin = skin.hires.iter().map(Option::is_some).collect();
+        let sizes = skin.sheets.iter().map(|img| [img.width(), img.height()]).collect();
         let sheets = skin
             .sheets
             .iter()
             .enumerate()
             .map(|(i, img)| {
-                let size = [img.width() as usize, img.height() as usize];
-                let image = ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-                ctx.load_texture(format!("skin{i}"), image, TextureOptions::NEAREST)
+                // The built-in skin brings its own hi-res sheets with smooth lettering.
+                let big = skin.hires[i].clone().unwrap_or_else(|| {
+                    image::imageops::resize(
+                        img,
+                        img.width() * UPSCALE,
+                        img.height() * UPSCALE,
+                        image::imageops::FilterType::Nearest,
+                    )
+                });
+                let size = [big.width() as usize, big.height() as usize];
+                let image = ColorImage::from_rgba_unmultiplied(size, big.as_raw());
+                ctx.load_texture(format!("skin{i}"), image, TextureOptions::LINEAR)
             })
             .collect();
         Self {
             sheets,
+            sizes,
+            builtin,
             vis: skin.vis.map(rgb),
             pl: skin.pl,
             text_color,
@@ -94,7 +113,7 @@ impl<'a> Canvas<'a> {
     /// simply draw less.
     pub fn sprite(&self, sheet: Sheet, (sx, sy, w, h): (u32, u32, u32, u32), x: f32, y: f32) {
         let tex = &self.tex.sheets[sheet as usize];
-        let [tw, th] = tex.size().map(|v| v as u32);
+        let [tw, th] = self.tex.sizes[sheet as usize];
         if sx >= tw || sy >= th {
             return;
         }
@@ -139,48 +158,19 @@ impl<'a> Canvas<'a> {
         r
     }
 
-    /// Text in the skin's 5×6 bitmap font, clipped to `width` and shifted left by `offset`.
+    /// Text on the skin's 5×6 character grid, clipped to `width` and shifted left by `offset`.
+    /// Drawn with a smooth monospace font in the skin's text colour, one character per cell, so
+    /// it stays clean at any size while keeping the classic uppercase marquee layout.
     pub fn text(&self, text: &str, x: f32, y: f32, width: f32, offset: f32) {
         let clip = self.rect(x, y - 1.0, width, 8.0);
-        let tex = &self.tex.sheets[Sheet::Text as usize];
-        let [tw, th] = tex.size().map(|v| v as f32);
         let painter = self.ui.painter().with_clip_rect(clip);
+        let font = FontId::monospace(7.6 * self.s);
         let mut cx = x - offset;
         for ch in text.chars() {
-            if cx > x - 5.0 && cx < x + width {
-                let (base, mark) = if "ÅÖÄåöä".contains(ch) {
-                    (ch, None)
-                } else {
-                    font::deaccent(ch)
-                };
-                let upper = base.to_uppercase().next().unwrap_or(base);
-                // Cells 28 and 29 of the first row hold ornaments in many skins; 30 is blank.
-                let cell = TEXT_ROWS
-                    .iter()
-                    .filter(|_| upper != ' ')
-                    .enumerate()
-                    .find_map(|(row, chars)| chars.chars().position(|c| c == upper).map(|col| (col, row)));
-                let (col, row) = cell.unwrap_or(match upper {
-                    '–' | '—' => (15, 1),
-                    '’' | '`' => (16, 1),
-                    '<' | '{' => (13, 1),
-                    '>' | '}' => (14, 1),
-                    ';' => (12, 1),
-                    ' ' => (30, 0),
-                    _ => (3, 2),
-                });
-                let uv = Rect::from_min_size(
-                    pos2(col as f32 * 5.0 / tw, row as f32 * 6.0 / th),
-                    vec2(5.0 / tw, 6.0 / th),
-                );
-                painter.image(tex.id(), self.rect(cx, y, 5.0, 6.0), uv, Color32::WHITE);
-                if let Some(dy) = mark {
-                    painter.rect_filled(
-                        self.rect(cx + 2.0, y + dy as f32, 1.0, 1.0),
-                        CornerRadius::ZERO,
-                        self.tex.text_color,
-                    );
-                }
+            if cx > x - 5.0 && cx < x + width && ch != ' ' {
+                let upper: String = ch.to_uppercase().collect();
+                let center = self.origin + vec2(cx + 2.5, y + 3.4) * self.s;
+                painter.text(center, Align2::CENTER_CENTER, upper, font.clone(), self.tex.text_color);
             }
             cx += 5.0;
         }

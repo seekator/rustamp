@@ -17,7 +17,7 @@ playlist — written in Rust.
 - **Video:** MP4, MKV, WebM, AVI, MOV, WMV, FLV, MPEG, TS, 3GP, OGV in a separate window (`F` or
   double click for fullscreen, `W` to hide or show it). Sound from video goes through the equalizer.
 - 10-band equalizer with presets, spectrum analyzer and oscilloscope. **AUTO** loads the setting
-  saved for the current track (PRESETS → "Zapisz dla tego utworu"); other tracks keep your own.
+  saved for the current track (PRESETS → "Save for this track"); other tracks keep your own.
 - Playlists: M3U, M3U8, PLS, XSPF.
 
 Video and the less common audio formats need **FFmpeg** (the installer adds it).
@@ -25,10 +25,10 @@ Video and the less common audio formats need **FFmpeg** (the installer adds it).
 > **Status:** early. Tested on Omarchy (Hyprland) and in an Ubuntu 24.04 container. Video is decoded
 > in software, without subtitles or a choice of audio track. Bug reports are welcome.
 
-The interface language is currently Polish.
+The interface language is English.
 
 On Omarchy the window floats by default and **Super+T** switches it to a tile and back. The
-options menu (top-left corner or right click) also has "Pływające okno" to float it again.
+options menu (top-left corner or right click) also has "Floating window" to float it again.
 
 ## Install
 
@@ -54,6 +54,19 @@ The installer asks before installing system packages or Rust (via rustup). Optio
 `-y`. On Omarchy it adds window rules in `~/.config/hypr/rustamp.lua`.
 
 To build by hand you need Rust 1.92+ and the ALSA headers: `cargo build --release --locked`.
+
+## macOS
+
+It also builds and runs on macOS (tested on Apple Silicon, macOS 26). Install Rust (rustup) and
+FFmpeg (`brew install ffmpeg`), then:
+
+```sh
+./packaging/macos/make-app.sh
+```
+
+This builds a release binary and wraps it as `~/Applications/Rustamp.app` (ad-hoc signed). The
+app's launcher adds Homebrew's `bin` folders to `PATH`, since apps started from Finder do not see
+the shell's `PATH` and Rustamp runs `ffmpeg`/`ffprobe` for video.
 
 ## Using it
 

@@ -40,7 +40,7 @@ impl RustampApp {
         {
             self.cfg.eq_auto = !auto;
             self.load_track_eq();
-            self.notify(if auto { "AUTO wyłączone" } else { "AUTO włączone" }.into());
+            self.notify(if auto { "AUTO off" } else { "AUTO on" }.into());
         }
         let presets = c.button(
             "eq-presets",
@@ -57,14 +57,14 @@ impl RustampApp {
                 .show(ui, |ui| {
                     let track = self.eq_track.clone();
                     if ui
-                        .add_enabled(track.is_some(), egui::Button::new("Zapisz dla tego utworu"))
+                        .add_enabled(track.is_some(), egui::Button::new("Save for this track"))
                         .clicked()
                     {
                         self.save_track_eq();
                         ui.close();
                     }
                     if track.is_some_and(|t| self.cfg.track_eq.contains_key(&t))
-                        && ui.button("Usuń ustawienie utworu").clicked()
+                        && ui.button("Remove track setting").clicked()
                     {
                         self.forget_track_eq();
                         ui.close();
@@ -87,7 +87,7 @@ impl RustampApp {
                                     changed = true;
                                     ui.close();
                                 }
-                                if ui.small_button("✖").on_hover_text("Usuń preset").clicked() {
+                                if ui.small_button("✖").on_hover_text("Delete preset").clicked() {
                                     delete = Some(i);
                                 }
                             });
@@ -98,7 +98,7 @@ impl RustampApp {
                         }
                     }
                     ui.separator();
-                    if ui.button("Zapisz bieżące jako…").clicked() {
+                    if ui.button("Save current as…").clicked() {
                         self.preset_name = Some(String::new());
                         ui.close();
                     }
@@ -146,9 +146,9 @@ impl RustampApp {
         if self.cfg.eq_auto {
             // The sliders were moved for this track: the next one gets what was there before.
             self.cfg.eq_normal.get_or_insert_with(|| self.eq_at_load.clone());
-            self.notify("Zapisano korektor dla utworu".into());
+            self.notify("Equalizer saved for this track".into());
         } else {
-            self.notify("Zapisano dla utworu (włącz AUTO)".into());
+            self.notify("Saved for this track (turn on AUTO)".into());
         }
         self.mark_dirty();
     }
@@ -157,7 +157,7 @@ impl RustampApp {
         let Some(track) = self.eq_track.clone() else { return };
         self.cfg.track_eq.remove(&track);
         self.load_track_eq();
-        self.notify("Usunięto ustawienie utworu".into());
+        self.notify("Track setting removed".into());
     }
 
     fn apply_preset(&mut self, p: &eq::EqPreset) {

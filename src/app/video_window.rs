@@ -66,7 +66,7 @@ impl RustampApp {
                 Ok(v) => self.video.video = Some(v),
                 Err(e) => {
                     self.video.hidden = true;
-                    self.notify(format!("Wideo: {e:#}"));
+                    self.notify(format!("Video: {e:#}"));
                     return;
                 }
             }

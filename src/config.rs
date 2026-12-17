@@ -43,6 +43,8 @@ pub struct Config {
     pub show_eq: bool,
     pub show_playlist: bool,
     pub show_remaining: bool,
+    /// Clutterbar A: keep the player above other windows.
+    pub always_on_top: bool,
     /// Chosen player size: screen points per skin pixel (1 = the original size).
     pub scale: f32,
     /// Playlist window height in skin pixels.
@@ -69,7 +71,8 @@ impl Default for Config {
             show_eq: true,
             show_playlist: true,
             show_remaining: false,
-            scale: 1.0,
+            always_on_top: false,
+            scale: 1.25,
             playlist_height: 174.0,
             skin: None,
             last_dir: None,

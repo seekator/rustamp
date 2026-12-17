@@ -183,7 +183,7 @@ impl RustampApp {
             }
         }
         area.context_menu(|ui| {
-            if ui.button("Odtwórz  (Enter)").clicked() {
+            if ui.button("Play  (Enter)").clicked() {
                 if let Some(id) = self
                     .entries
                     .iter()
@@ -194,11 +194,11 @@ impl RustampApp {
                 }
                 ui.close();
             }
-            if ui.button("Usuń zaznaczone  (Del)").clicked() {
+            if ui.button("Remove selected  (Del)").clicked() {
                 self.remove_selected();
                 ui.close();
             }
-            if ui.button("Kopiuj ścieżkę / link").clicked() {
+            if ui.button("Copy path / link").clicked() {
                 let text: Vec<String> = self
                     .entries
                     .iter()
@@ -252,7 +252,7 @@ impl RustampApp {
                 Align2::CENTER_CENTER,
                 9.0,
                 color,
-                "Przeciągnij tu muzykę lub użyj ADD",
+                "Drag music here or use ADD",
             );
         }
 
@@ -279,7 +279,7 @@ impl RustampApp {
         let y = h - 30.0;
         let add = c.hit("pl-add", 14.0, y, 22.0, 18.0, Sense::click());
         egui::Popup::menu(&add).show(|ui| {
-            if ui.button("Pliki…  (L)").clicked() {
+            if ui.button("Files…  (L)").clicked() {
                 self.open_dialog(&ctx, DialogAction::AddFiles);
                 ui.close();
             }
@@ -290,35 +290,35 @@ impl RustampApp {
         });
         let rem = c.hit("pl-rem", 43.0, y, 22.0, 18.0, Sense::click());
         egui::Popup::menu(&rem).show(|ui| {
-            if ui.button("Usuń zaznaczone  (Del)").clicked() {
+            if ui.button("Remove selected  (Del)").clicked() {
                 self.remove_selected();
                 ui.close();
             }
-            if ui.button("Zostaw tylko zaznaczone").clicked() {
+            if ui.button("Keep only selected").clicked() {
                 self.entries.retain(|e| self.selected.contains(&e.id));
                 self.mark_dirty();
                 ui.close();
             }
-            if ui.button("Usuń brakujące pliki").clicked() {
+            if ui.button("Remove missing files").clicked() {
                 self.remove_missing();
                 ui.close();
             }
-            if ui.button("Wyczyść listę").clicked() {
+            if ui.button("Clear list").clicked() {
                 self.clear_playlist();
                 ui.close();
             }
         });
         let sel = c.hit("pl-sel", 72.0, y, 22.0, 18.0, Sense::click());
         egui::Popup::menu(&sel).show(|ui| {
-            if ui.button("Zaznacz wszystko  (Ctrl+A)").clicked() {
+            if ui.button("Select all  (Ctrl+A)").clicked() {
                 self.selected = self.entries.iter().map(|e| e.id).collect();
                 ui.close();
             }
-            if ui.button("Odznacz").clicked() {
+            if ui.button("Select none").clicked() {
                 self.selected.clear();
                 ui.close();
             }
-            if ui.button("Odwróć zaznaczenie").clicked() {
+            if ui.button("Invert selection").clicked() {
                 self.selected = self
                     .entries
                     .iter()
@@ -331,10 +331,10 @@ impl RustampApp {
         let misc = c.hit("pl-misc", 101.0, y, 22.0, 18.0, Sense::click());
         egui::Popup::menu(&misc).show(|ui| {
             for (label, key) in [
-                ("Sortuj wg tytułu", SortKey::Title),
-                ("Sortuj wg wykonawcy / albumu", SortKey::Artist),
-                ("Sortuj wg ścieżki", SortKey::Path),
-                ("Sortuj wg długości", SortKey::Duration),
+                ("Sort by title", SortKey::Title),
+                ("Sort by artist / album", SortKey::Artist),
+                ("Sort by path", SortKey::Path),
+                ("Sort by length", SortKey::Duration),
             ] {
                 if ui.button(label).clicked() {
                     self.sort(key);
@@ -342,31 +342,31 @@ impl RustampApp {
                 }
             }
             ui.separator();
-            if ui.button("Odwróć kolejność").clicked() {
+            if ui.button("Reverse order").clicked() {
                 self.entries.reverse();
                 self.mark_dirty();
                 ui.close();
             }
-            if ui.button("Przemieszaj").clicked() {
+            if ui.button("Shuffle list").clicked() {
                 self.shuffle_list();
                 ui.close();
             }
-            if ui.button("Skocz do utworu…  (J)").clicked() {
+            if ui.button("Jump to track…  (J)").clicked() {
                 self.jump = Some(String::new());
                 ui.close();
             }
         });
         let list = c.hit("pl-list-opts", 231.0, y, 22.0, 18.0, Sense::click());
         egui::Popup::menu(&list).show(|ui| {
-            if ui.button("Nowa lista").clicked() {
+            if ui.button("New list").clicked() {
                 self.clear_playlist();
                 ui.close();
             }
-            if ui.button("Wczytaj playlistę…  (Ctrl+L)").clicked() {
+            if ui.button("Load playlist…  (Ctrl+L)").clicked() {
                 self.open_dialog(&ctx, DialogAction::Import);
                 ui.close();
             }
-            if ui.button("Zapisz playlistę…  (Ctrl+S)").clicked() {
+            if ui.button("Save playlist…  (Ctrl+S)").clicked() {
                 self.open_dialog(&ctx, DialogAction::Export);
                 ui.close();
             }
